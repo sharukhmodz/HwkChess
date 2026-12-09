@@ -1,0 +1,266 @@
+name: Build Hwk-Chess APK
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v6
+
+      - name: Setup Android Project Files
+        run: |
+          mkdir -p app/src/main/assets app/src/main/res/drawable app/src/main/java/com/royalwood/chess
+          rm -f app/src/main/res/drawable/.gitkeep app/src/main/assets/.gitkeep
+
+          if [ -f "index.html" ]; then
+            cp -f index.html app/src/main/assets/index.html
+          fi
+          if [ ! -f "app/src/main/assets/index.html" ]; then
+            echo "ERROR: index.html nahi mili! Repo me index.html upload karein."
+            exit 1
+          fi
+
+          if [ -f "icon.png" ]; then
+            cp -f icon.png app/src/main/res/drawable/icon.png
+          elif [ -f "Icon.png" ]; then
+            cp -f Icon.png app/src/main/res/drawable/icon.png
+          elif [ -f "app/src/main/res/drawable/Icon.png" ]; then
+            mv -f app/src/main/res/drawable/Icon.png app/src/main/res/drawable/icon.png
+          fi
+
+          if [ -f "app/src/main/res/drawable/icon.png" ]; then
+            rm -f app/src/main/res/drawable/icon.xml app/src/main/res/drawable/ic_launcher.xml
+          else
+            cat << 'EOF' > app/src/main/res/drawable/icon.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:fillColor="#2D1407" android:pathData="M0,0 H108 V108 H0 Z" />
+            <path android:fillColor="#4A2410" android:pathData="M0,0 H54 V54 H0 Z M54,54 H108 V108 H54 Z" />
+            <path android:fillColor="#00000000" android:strokeColor="#D9A441" android:strokeWidth="3.5" android:pathData="M54,10 A44,44 0 1,1 53.99,10 Z" />
+            <path android:fillColor="#FFE28A" android:strokeColor="#3A1A07" android:strokeWidth="1.8" android:pathData="M51,21 H57 V27 H63 V32 H57 V38 H51 V32 H45 V27 H51 Z" />
+            <path android:fillColor="#F4C156" android:strokeColor="#3A1A07" android:strokeWidth="2.2" android:pathData="M34,74 C29,59 28,45 38,39 C45,35 49,39 54,45 C59,39 63,35 70,39 C80,45 79,59 74,74 Z" />
+            <path android:fillColor="#D4952A" android:strokeColor="#3A1A07" android:strokeWidth="2.2" android:pathData="M32,74 H76 L80,83 H28 Z" />
+          </vector>
+          EOF
+          fi
+
+          cat << 'EOF' > settings.gradle
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "HwkChess"
+          include(":app")
+          EOF
+
+          cat << 'EOF' > build.gradle
+          plugins {
+              id 'com.android.application' version '8.3.2' apply false
+          }
+          EOF
+
+          cat << 'EOF' > gradle.properties
+          android.useAndroidX=true
+          android.enableJetifier=true
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          EOF
+
+          cat << 'EOF' > app/build.gradle
+          plugins {
+              id 'com.android.application'
+          }
+          android {
+              namespace 'com.royalwood.chess'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.royalwood.chess"
+                  minSdk 23
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          dependencies {
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+              implementation 'com.startapp:inapp-sdk:5.+'
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
+              <application
+                  android:allowBackup="true"
+                  android:icon="@drawable/icon"
+                  android:roundIcon="@drawable/icon"
+                  android:label="Royal Wood Chess"
+                  android:usesCleartextTraffic="true"
+                  android:theme="@style/Theme.AppCompat.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/royalwood/chess/MainActivity.java
+          package com.royalwood.chess;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.FrameLayout;
+          import android.widget.LinearLayout;
+          import androidx.appcompat.app.AppCompatActivity;
+          import com.startapp.sdk.ads.banner.Banner;
+          import com.startapp.sdk.adsbase.Ad;
+          import com.startapp.sdk.adsbase.StartAppAd;
+          import com.startapp.sdk.adsbase.StartAppSDK;
+          import com.startapp.sdk.adsbase.VideoListener;
+          import com.startapp.sdk.adsbase.adlisteners.AdEventListener;
+
+          public class MainActivity extends AppCompatActivity {
+              private WebView webView;
+              private FrameLayout bannerContainer;
+              private boolean sdkInitialized = false;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  webView = new WebView(this);
+                  webView.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+                  bannerContainer = new FrameLayout(this);
+                  bannerContainer.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                  root.addView(webView);
+                  root.addView(bannerContainer);
+                  setContentView(root);
+                  WebSettings ws = webView.getSettings();
+                  ws.setJavaScriptEnabled(true);
+                  ws.setDomStorageEnabled(true);
+                  ws.setAllowFileAccess(true);
+                  ws.setMediaPlaybackRequiresUserGesture(false);
+                  webView.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                          String url = request.getUrl().toString();
+                          if (url.startsWith("upi:") || url.startsWith("phonepe:") || url.startsWith("paytmmp:") || url.startsWith("tez:") || url.startsWith("http://") || url.startsWith("https://")) {
+                              try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}
+                              return true;
+                          }
+                          return false;
+                      }
+                  });
+                  webView.addJavascriptInterface(new StartIOBridge(), "AndroidStartIO");
+                  webView.loadUrl("file:///android_asset/index.html");
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (webView != null && webView.canGoBack()) webView.goBack();
+                  else super.onBackPressed();
+              }
+
+              public class StartIOBridge {
+                  @JavascriptInterface
+                  public void initBanner(final String appId, final String bannerTag) {
+                      if (appId == null || appId.trim().isEmpty()) return;
+                      runOnUiThread(() -> {
+                          if (!sdkInitialized) {
+                              StartAppSDK.init(MainActivity.this, appId.trim(), false);
+                              StartAppAd.disableSplash();
+                              sdkInitialized = true;
+                          }
+                          bannerContainer.setVisibility(View.VISIBLE);
+                          if (bannerContainer.getChildCount() == 0) bannerContainer.addView(new Banner(MainActivity.this));
+                      });
+                  }
+                  @JavascriptInterface
+                  public void hideBanner() { runOnUiThread(() -> bannerContainer.setVisibility(View.GONE)); }
+                  @JavascriptInterface
+                  public void showInterstitial(final String interTag) {
+                      if (!sdkInitialized) return;
+                      runOnUiThread(() -> {
+                          StartAppAd inter = new StartAppAd(MainActivity.this);
+                          inter.loadAd(new AdEventListener() {
+                              @Override public void onReceiveAd(Ad ad) { inter.showAd(); }
+                              @Override public void onFailedToReceiveAd(Ad ad) {}
+                          });
+                      });
+                  }
+                  @JavascriptInterface
+                  public void showRewarded(final String rewardTag) {
+                      if (!sdkInitialized) return;
+                      runOnUiThread(() -> {
+                          StartAppAd rew = new StartAppAd(MainActivity.this);
+                          rew.setVideoListener(() -> {});
+                          rew.loadAd(StartAppAd.AdMode.REWARDED_VIDEO, new AdEventListener() {
+                              @Override public void onReceiveAd(Ad ad) { rew.showAd(); }
+                              @Override public void onFailedToReceiveAd(Ad ad) {}
+                          });
+                      });
+                  }
+              }
+          }
+          EOF
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.7'
+
+      - name: Accept Android Licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hwk-Chess-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
